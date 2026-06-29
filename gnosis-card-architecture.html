@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Self-custody Gnosis Pay card — architecture</title>
+<style>
+  :root{
+    --surface-0:#ffffff; --surface-1:#f7f7f8; --surface-2:#eeeef1;
+    --text-primary:#1a1a1d; --text-secondary:#46464c; --text-muted:#80808a;
+    --text-accent:#6c4cff; --border:#e4e4e8; --border-strong:#d2d2d8;
+    --radius:10px;
+    --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --surface-0:#161619; --surface-1:#1e1e23; --surface-2:#27272d;
+      --text-primary:#f2f2f4; --text-secondary:#c5c5cb; --text-muted:#8b8b93;
+      --text-accent:#9d86ff; --border:#33333a; --border-strong:#45454d;
+    }
+  }
+  html,body{margin:0;background:var(--surface-0);}
+  body{padding:28px;}
+  .gp-scheme{font-family:var(--font-sans);color:var(--text-primary);max-width:920px;margin:0 auto;line-height:1.4;}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;}
+  .page-title{font-size:20px;font-weight:700;margin:0 0 4px;}
+  .page-sub{font-size:13px;color:var(--text-muted);margin:0 0 6px;font-family:var(--font-mono);}
+  .page-intro{font-size:13px;color:var(--text-secondary);margin:0 0 20px;max-width:780px;}
+  .gp-scheme b{font-weight:600;color:var(--text-primary);}
+
+  .invariant{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px solid var(--border-strong);background:var(--surface-1);border-radius:var(--radius);padding:10px 12px;font-size:13px;color:var(--text-secondary);margin-bottom:18px;}
+  .inv-key{font-family:var(--font-mono);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-accent);border:1px solid var(--text-accent);border-radius:999px;padding:2px 8px;}
+
+  .section-label{font-family:var(--font-mono);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);margin:18px 0 4px;}
+  .cap{font-size:12px;color:var(--text-secondary);margin:0 0 9px;max-width:780px;}
+
+  .actors{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;}
+  .actor{border:1px solid var(--border);border-radius:var(--radius);background:var(--surface-1);padding:11px 12px;border-top:3px solid var(--border-strong);}
+  .actor .tag{font-weight:600;font-size:14px;}
+  .actor .sub{font-size:11px;color:var(--text-muted);font-family:var(--font-mono);margin-bottom:7px;}
+  .actor ul{margin:0;padding-left:15px;}
+  .actor li{font-size:12px;color:var(--text-secondary);margin:3px 0;}
+  .actor:nth-child(1){border-top-color:#5b8def;}
+  .actor:nth-child(2){border-top-color:var(--text-accent);}
+  .actor:nth-child(3){border-top-color:#c98a2b;}
+  .actor:nth-child(4){border-top-color:#3fa68a;}
+
+  .money2{display:flex;flex-direction:column;gap:10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface-1);padding:12px;}
+  .omnis{border:1px dashed var(--border-strong);border-radius:8px;padding:8px 10px;}
+  .omni-title{font-size:11px;font-family:var(--font-mono);color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;}
+  .omni-row{display:flex;flex-wrap:wrap;gap:6px;}
+  .ochip{display:inline-flex;flex-direction:column;border:1px solid var(--border);border-left-width:3px;border-radius:7px;background:var(--surface-2);padding:5px 10px;font-size:12px;font-weight:600;}
+  .ochip small{font-weight:400;font-size:10px;color:var(--text-muted);font-family:var(--font-mono);}
+  .ochip.bo{border-left-color:#c98a2b;}
+  .ochip.muted{border-left-color:var(--border-strong);opacity:.7;}
+
+  .track{display:flex;align-items:flex-start;gap:10px;}
+  .track-dir{flex:none;font-size:11px;font-weight:700;font-family:var(--font-mono);padding:4px 8px;border-radius:6px;width:62px;text-align:center;margin-top:2px;}
+  .track-dir.fund{color:#fff;background:var(--text-accent);}
+  .track-dir.revert{color:var(--text-secondary);background:var(--surface-2);border:1px solid var(--border-strong);}
+  .track-steps{display:flex;flex-wrap:wrap;align-items:center;gap:5px;flex:1;}
+  .track-steps i{color:var(--text-muted);font-style:normal;font-size:13px;}
+  .track-steps i.hop{color:var(--text-accent);font-size:11px;font-weight:700;font-family:var(--font-mono);}
+  .money-note{font-size:11.5px;color:var(--text-secondary);border-top:1px solid var(--border);padding-top:8px;}
+  .pill{display:inline-flex;flex-direction:column;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);padding:4px 9px;font-size:12px;color:var(--text-primary);border-left-width:3px;}
+  .pill small{font-size:10px;color:var(--text-muted);font-family:var(--font-mono);}
+  .pill.m{border-left-color:#5b8def;}.pill.bff{border-left-color:var(--text-accent);}.pill.bo{border-left-color:#c98a2b;}.pill.gp{border-left-color:#3fa68a;}
+
+  .flows{display:flex;flex-direction:column;gap:9px;}
+  .flow{border:1px solid var(--border);border-radius:var(--radius);background:var(--surface-1);padding:10px 12px;}
+  .f-head{font-size:13px;font-weight:600;margin-bottom:3px;display:flex;align-items:center;gap:8px;}
+  .f-desc{font-size:11px;color:var(--text-muted);margin:0 0 6px 28px;}
+  .f-num{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:999px;background:var(--text-accent);color:#fff;font-size:12px;font-weight:700;flex:none;}
+  .f-step-list{display:flex;flex-direction:column;}
+  .f-step{display:flex;gap:9px;align-items:baseline;padding:5px 0;border-top:1px dashed var(--border);}
+  .f-step:first-child{border-top:none;}
+  .fs-tag{flex:none;min-width:30px;text-align:center;font-size:9.5px;font-weight:700;font-family:var(--font-mono);border:1px solid var(--border);border-left-width:3px;border-radius:4px;padding:2px 3px;color:var(--text-secondary);}
+  .fs-tag.m{border-left-color:#5b8def;}.fs-tag.bff{border-left-color:var(--text-accent);}.fs-tag.bo{border-left-color:#c98a2b;}.fs-tag.gp{border-left-color:#3fa68a;}
+  .fs-body{flex:1;font-size:12px;}
+  .fs-exp{color:var(--text-secondary);}
+
+  .legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;font-size:12px;color:var(--text-secondary);}
+  .lg{display:inline-flex;align-items:center;gap:6px;}
+  .dot{width:10px;height:10px;border-radius:3px;display:inline-block;}
+  .dot.m{background:#5b8def;}.dot.bff{background:var(--text-accent);}.dot.bo{background:#c98a2b;}.dot.gp{background:#3fa68a;}
+
+  @media (max-width:640px){.actors{grid-template-columns:repeat(2,1fr);}.track{flex-direction:column;gap:4px;}}
+</style>
+</head>
+<body>
+<div class="gp-scheme">
+  <h1 class="page-title">Self-custody Gnosis Pay card — architecture</h1>
+  <p class="page-sub">ADRs 0010–0015 · Dynamic × Gnosis Pay · two-hop funding</p>
+  <p class="page-intro">A Visa card that spends from a user-owned Gnosis Safe. The user's Dynamic wallet owns the Safe and is the only signer; we (BFF + backoffice) handle onboarding, funding, limits and reconciliation without ever holding the keys.</p>
+
+  <div class="invariant">
+    <span class="inv-key">Self-custody invariant</span>
+    Keys live on the device. The BFF never holds keys and never moves funds — it orchestrates and reconciles.
+  </div>
+
+  <div class="section-label">Actors &amp; ownership</div>
+  <div class="cap">Four parties, each owning a distinct slice. Only the user's device can sign — so spend stays self-custodial while we control limits and funding.</div>
+  <div class="actors">
+    <div class="actor">
+      <div class="tag">Mobile app</div>
+      <div class="sub">Dynamic wallet · UI</div>
+      <ul>
+        <li>Embedded MPC wallet = <b>Safe owner</b></li>
+        <li>Signs SIWE &amp; wallet→Safe transfer</li>
+        <li>KYC SDK · PSE WebView</li>
+      </ul>
+    </div>
+    <div class="actor">
+      <div class="tag">BFF</div>
+      <div class="sub">orchestrate · ledger</div>
+      <ul>
+        <li>SIWE broker · GP API proxy</li>
+        <li>Onboarding state machine</li>
+        <li>Webhooks → 2-phase ledger</li>
+        <li>PSE token (mTLS) · funding logic</li>
+      </ul>
+    </div>
+    <div class="actor">
+      <div class="tag">Backoffice</div>
+      <div class="sub">custody · money</div>
+      <ul>
+        <li>Omnibus wallets (Fireblocks)</li>
+        <li>Hop A: withdraw + swap/bridge</li>
+        <li>Orders / batches · revert</li>
+      </ul>
+    </div>
+    <div class="actor">
+      <div class="tag">Gnosis Pay + Chain</div>
+      <div class="sub">card program · Safe</div>
+      <ul>
+        <li>Account · KYC · Safe deploy · cards</li>
+        <li>User <b>Safe</b> (Delay/Roles/Bouncer)</li>
+        <li>Visa spend · webhooks · PSE</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="section-label">Money path · omnibus → card → back</div>
+  <div class="cap">Pooled funds leave custody to the user's own wallet (hop A), then the user funds their Safe (hop B). Spend draws from the Safe; the same route runs in reverse to bring money back.</div>
+  <div class="money2">
+    <div class="omnis">
+      <div class="omni-title">Omnibus wallets · Fireblocks · per-user fractional ledger</div>
+      <div class="omni-row">
+        <span class="ochip bo">omni-current<small>USDC/USDT · spending source</small></span>
+        <span class="ochip muted">omni-investment<small>strategies · sweep ⇄ current · not card path</small></span>
+        <span class="ochip bo">EURe treasury<small>Gnosis · FX float / aggregation</small></span>
+      </div>
+    </div>
+    <div class="track">
+      <div class="track-dir fund">Fund →</div>
+      <div class="track-steps">
+        <span class="pill bo">omni-current</span><i>→</i>
+        <span class="pill bo">swap<small>USDC/USDT → EURe</small></span><i>→</i>
+        <span class="pill bo">bridge<small>→ Gnosis 100</small></span><i>→</i>
+        <span class="pill bo">EURe treasury</span><i class="hop">hop A →</i>
+        <span class="pill m">user wallet<small>self-custody</small></span><i class="hop">hop B →</i>
+        <span class="pill gp">GP Safe<small>EURe</small></span><i>→</i>
+        <span class="pill gp">merchant<small>Roles · Visa</small></span>
+      </div>
+    </div>
+    <div class="track">
+      <div class="track-dir revert">Revert ←</div>
+      <div class="track-steps">
+        <span class="pill gp">GP Safe</span><i>→</i>
+        <span class="pill m">withdraw<small>owner-sign · 3-min delay</small></span><i>→</i>
+        <span class="pill m">user wallet</span><i>→</i>
+        <span class="pill bo">bridge<small>Gnosis →</small></span><i>→</i>
+        <span class="pill bo">swap<small>EURe → USDC/USDT</small></span><i>→</i>
+        <span class="pill bo">omni-current<small>credit fractional</small></span>
+      </div>
+    </div>
+    <div class="money-note">
+      <b>Forward</b> deposits into the Safe are instant (no owner sig, no delay). <b>Revert</b> leaves the Safe only via an owner-signed withdrawal through the Delay Module (~3 min). Swap/bridge can net across users via the EURe treasury.
+    </div>
+  </div>
+
+  <div class="section-label">How it flows</div>
+  <div class="cap">The five runtime sequences, in order — each stage explained, tagged by the actor that runs it.</div>
+  <div class="flows">
+    <div class="flow">
+      <div class="f-head"><span class="f-num">1</span> Auth · SIWE → GP JWT</div>
+      <div class="f-desc">Prove the user owns the wallet, then cache a short-lived GP session token.</div>
+      <div class="f-step-list">
+        <div class="f-step"><span class="fs-tag m">M</span><span class="fs-body"><b>request</b> <span class="fs-exp">— app asks the BFF to begin sign-in</span></span></div>
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>build SIWE message</b> <span class="fs-exp">— crafted server-side on the whitelisted domain (avoids the mobile WAF block)</span></span></div>
+        <div class="f-step"><span class="fs-tag m">M</span><span class="fs-body"><b>Dynamic signs</b> <span class="fs-exp">— the user's embedded wallet signs it (plain EOA)</span></span></div>
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>submit /challenge</b> <span class="fs-exp">— sends message + signature to Gnosis Pay</span></span></div>
+        <div class="f-step"><span class="fs-tag gp">GP</span><span class="fs-body"><b>JWT</b> <span class="fs-exp">— returns a short-lived session token (1–24h)</span></span></div>
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>cache + refresh</b> <span class="fs-exp">— stored per user; re-signed silently before expiry</span></span></div>
+      </div>
+    </div>
+
+    <div class="flow">
+      <div class="f-head"><span class="f-num">2</span> Onboarding → card issued</div>
+      <div class="f-desc">One-time identity + Safe setup that gates the first card.</div>
+      <div class="f-step-list">
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>signup</b> <span class="fs-exp">— create the GP user with our partnerId</span></span></div>
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>terms ×4</b> <span class="fs-exp">— accept the four required ToS</span></span></div>
+        <div class="f-step"><span class="fs-tag m">M</span><span class="fs-body"><b>KYC</b> <span class="fs-exp">— user verifies identity in GP's Sumsub SDK</span></span></div>
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>SoF · phone</b> <span class="fs-exp">— source-of-funds answers + phone OTP</span></span></div>
+        <div class="f-step"><span class="fs-tag gp">GP</span><span class="fs-body"><b>safe/deploy</b> <span class="fs-exp">— deploys the user's Safe + Delay/Roles/Bouncer modules</span></span></div>
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>poll ready</b> <span class="fs-exp">— wait until fully configured (no deploy webhook)</span></span></div>
+        <div class="f-step"><span class="fs-tag gp">GP</span><span class="fs-body"><b>card issued</b> <span class="fs-exp">— virtual card created (issuer Monavate)</span></span></div>
+      </div>
+    </div>
+
+    <div class="flow">
+      <div class="f-head"><span class="f-num">3</span> Funding · pre-funded buffer (2 hops)</div>
+      <div class="f-desc">Keep the Safe topped up ahead of spend — never just-in-time (the Delay Module would pause the card).</div>
+      <div class="f-step-list">
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>buffer low?</b> <span class="fs-exp">— monitor the Safe balance against a threshold</span></span></div>
+        <div class="f-step"><span class="fs-tag bo">BO</span><span class="fs-body"><b>hop A</b> <span class="fs-exp">— debit omni, swap to EURe, bridge to Gnosis, send to user wallet</span></span></div>
+        <div class="f-step"><span class="fs-tag m">M</span><span class="fs-body"><b>wallet funded</b> <span class="fs-exp">— EURe now sits in the user's self-custody wallet</span></span></div>
+        <div class="f-step"><span class="fs-tag m">M</span><span class="fs-body"><b>hop B</b> <span class="fs-exp">— wallet signs an ERC-20 transfer into the Safe (instant)</span></span></div>
+        <div class="f-step"><span class="fs-tag gp">GP</span><span class="fs-body"><b>Safe topped up</b> <span class="fs-exp">— spendable balance ready before the user pays</span></span></div>
+      </div>
+    </div>
+
+    <div class="flow">
+      <div class="f-head"><span class="f-num">4</span> Spend &amp; reconcile</div>
+      <div class="f-desc">Card pulls from the Safe; webhooks keep our ledger in sync (auth then settlement).</div>
+      <div class="f-step-list">
+        <div class="f-step"><span class="fs-tag gp">GP</span><span class="fs-body"><b>swipe → Roles pull</b> <span class="fs-exp">— card spend draws from the Safe within the limit</span></span></div>
+        <div class="f-step"><span class="fs-tag gp">GP</span><span class="fs-body"><b>Visa settles</b> <span class="fs-exp">— payment clears the Visa network</span></span></div>
+        <div class="f-step"><span class="fs-tag gp">GP</span><span class="fs-body"><b>webhook</b> <span class="fs-exp">— GP notifies us: created (auth), then cleared (settlement)</span></span></div>
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>2-phase ledger</b> <span class="fs-exp">— record a hold on auth, settle it on clear</span></span></div>
+      </div>
+    </div>
+
+    <div class="flow">
+      <div class="f-head"><span class="f-num">5</span> Card data · PSE</div>
+      <div class="f-desc">Reveal PAN/CVV in a secure GP frame — sensitive data never touches our servers.</div>
+      <div class="f-step-list">
+        <div class="f-step"><span class="fs-tag m">M</span><span class="fs-body"><b>WebView</b> <span class="fs-exp">— app opens our hosted PSE page</span></span></div>
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>self-hosted frame</b> <span class="fs-exp">— served from our whitelisted domain</span></span></div>
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>ephemeral token</b> <span class="fs-exp">— minted over mTLS, one per reveal</span></span></div>
+        <div class="f-step"><span class="fs-tag gp">GP</span><span class="fs-body"><b>PSE renders</b> <span class="fs-exp">— PAN/CVV shown inside GP's secure iframe</span></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <span class="lg"><span class="dot m"></span>Mobile</span>
+    <span class="lg"><span class="dot bff"></span>BFF</span>
+    <span class="lg"><span class="dot bo"></span>Backoffice</span>
+    <span class="lg"><span class="dot gp"></span>Gnosis Pay / Chain</span>
+  </div>
+</div>
+</body>
+</html>
