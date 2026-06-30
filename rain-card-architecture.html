@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Self-custody card on Rain — architecture</title>
+<style>
+  :root{
+    --surface-0:#ffffff; --surface-1:#f7f7f8; --surface-2:#eeeef1;
+    --text-primary:#1a1a1d; --text-secondary:#46464c; --text-muted:#80808a;
+    --text-accent:#6c4cff; --border:#e4e4e8; --border-strong:#d2d2d8;
+    --radius:10px;
+    --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --surface-0:#161619; --surface-1:#1e1e23; --surface-2:#27272d;
+      --text-primary:#f2f2f4; --text-secondary:#c5c5cb; --text-muted:#8b8b93;
+      --text-accent:#9d86ff; --border:#33333a; --border-strong:#45454d;
+    }
+  }
+  html,body{margin:0;background:var(--surface-0);}
+  body{padding:28px;}
+  .gp-scheme{font-family:var(--font-sans);color:var(--text-primary);max-width:920px;margin:0 auto;line-height:1.4;}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;}
+  .page-title{font-size:20px;font-weight:700;margin:0 0 4px;}
+  .page-sub{font-size:13px;color:var(--text-muted);margin:0 0 6px;font-family:var(--font-mono);}
+  .page-intro{font-size:13px;color:var(--text-secondary);margin:0 0 12px;max-width:800px;}
+  .gp-scheme b{font-weight:600;color:var(--text-primary);}
+
+  .delta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px solid #3fa68a;background:var(--surface-1);border-radius:var(--radius);padding:9px 12px;font-size:12.5px;color:var(--text-secondary);margin-bottom:10px;}
+  .delta-key{font-family:var(--font-mono);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#2f8a70;border:1px solid #3fa68a;border-radius:999px;padding:2px 8px;}
+
+  .invariant{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px solid var(--border-strong);background:var(--surface-1);border-radius:var(--radius);padding:10px 12px;font-size:13px;color:var(--text-secondary);margin-bottom:18px;}
+  .inv-key{font-family:var(--font-mono);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-accent);border:1px solid var(--text-accent);border-radius:999px;padding:2px 8px;}
+
+  .section-label{font-family:var(--font-mono);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);margin:18px 0 4px;}
+  .cap{font-size:12px;color:var(--text-secondary);margin:0 0 9px;max-width:800px;}
+
+  .actors{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;}
+  .actor{border:1px solid var(--border);border-radius:var(--radius);background:var(--surface-1);padding:11px 12px;border-top:3px solid var(--border-strong);}
+  .actor .tag{font-weight:600;font-size:14px;}
+  .actor .sub{font-size:11px;color:var(--text-muted);font-family:var(--font-mono);margin-bottom:7px;}
+  .actor ul{margin:0;padding-left:15px;}
+  .actor li{font-size:12px;color:var(--text-secondary);margin:3px 0;}
+  .actor:nth-child(1){border-top-color:#5b8def;}
+  .actor:nth-child(2){border-top-color:var(--text-accent);}
+  .actor:nth-child(3){border-top-color:#c98a2b;}
+  .actor:nth-child(4){border-top-color:#3fa68a;}
+
+  .money2{display:flex;flex-direction:column;gap:10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface-1);padding:12px;}
+  .omnis{border:1px dashed var(--border-strong);border-radius:8px;padding:8px 10px;}
+  .omni-title{font-size:11px;font-family:var(--font-mono);color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;}
+  .omni-row{display:flex;flex-wrap:wrap;gap:6px;}
+  .ochip{display:inline-flex;flex-direction:column;border:1px solid var(--border);border-left-width:3px;border-radius:7px;background:var(--surface-2);padding:5px 10px;font-size:12px;font-weight:600;}
+  .ochip small{font-weight:400;font-size:10px;color:var(--text-muted);font-family:var(--font-mono);}
+  .ochip.bo{border-left-color:#c98a2b;}
+  .ochip.muted{border-left-color:var(--border-strong);opacity:.7;}
+
+  .track{display:flex;align-items:flex-start;gap:10px;}
+  .track-dir{flex:none;font-size:11px;font-weight:700;font-family:var(--font-mono);padding:4px 8px;border-radius:6px;width:62px;text-align:center;margin-top:2px;}
+  .track-dir.fund{color:#fff;background:var(--text-accent);}
+  .track-dir.revert{color:var(--text-secondary);background:var(--surface-2);border:1px solid var(--border-strong);}
+  .track-steps{display:flex;flex-wrap:wrap;align-items:center;gap:5px;flex:1;}
+  .track-steps i{color:var(--text-muted);font-style:normal;font-size:13px;}
+  .track-steps i.hop{color:var(--text-accent);font-size:11px;font-weight:700;font-family:var(--font-mono);}
+  .money-note{font-size:11.5px;color:var(--text-secondary);border-top:1px solid var(--border);padding-top:8px;}
+  .pill{display:inline-flex;flex-direction:column;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);padding:4px 9px;font-size:12px;color:var(--text-primary);border-left-width:3px;}
+  .pill small{font-size:10px;color:var(--text-muted);font-family:var(--font-mono);}
+  .pill.m{border-left-color:#5b8def;}.pill.bff{border-left-color:var(--text-accent);}.pill.bo{border-left-color:#c98a2b;}.pill.r{border-left-color:#3fa68a;}
+
+  .flows{display:flex;flex-direction:column;gap:9px;}
+  .flow{border:1px solid var(--border);border-radius:var(--radius);background:var(--surface-1);padding:10px 12px;}
+  .f-head{font-size:13px;font-weight:600;margin-bottom:3px;display:flex;align-items:center;gap:8px;}
+  .f-desc{font-size:11px;color:var(--text-muted);margin:0 0 6px 28px;}
+  .f-num{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:999px;background:var(--text-accent);color:#fff;font-size:12px;font-weight:700;flex:none;}
+  .f-step-list{display:flex;flex-direction:column;}
+  .f-step{display:flex;gap:9px;align-items:baseline;padding:5px 0;border-top:1px dashed var(--border);}
+  .f-step:first-child{border-top:none;}
+  .fs-tag{flex:none;min-width:30px;text-align:center;font-size:9.5px;font-weight:700;font-family:var(--font-mono);border:1px solid var(--border);border-left-width:3px;border-radius:4px;padding:2px 3px;color:var(--text-secondary);}
+  .fs-tag.m{border-left-color:#5b8def;}.fs-tag.bff{border-left-color:var(--text-accent);}.fs-tag.bo{border-left-color:#c98a2b;}.fs-tag.r{border-left-color:#3fa68a;}
+  .fs-body{flex:1;font-size:12px;}
+  .fs-exp{color:var(--text-secondary);}
+  .q{color:#b06a1f;font-weight:700;}
+
+  .legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;font-size:12px;color:var(--text-secondary);}
+  .lg{display:inline-flex;align-items:center;gap:6px;}
+  .dot{width:10px;height:10px;border-radius:3px;display:inline-block;}
+  .dot.m{background:#5b8def;}.dot.bff{background:var(--text-accent);}.dot.bo{background:#c98a2b;}.dot.r{background:#3fa68a;}
+
+  @media (max-width:640px){.actors{grid-template-columns:repeat(2,1fr);}.track{flex-direction:column;gap:4px;}}
+</style>
+</head>
+<body>
+<div class="gp-scheme">
+  <h1 class="page-title">Self-custody card on Rain — architecture</h1>
+  <p class="page-sub">card-provider variant of ADRs 0010–0015 · see ADR 0016 comparison</p>
+  <p class="page-intro">A Visa card backed by <b>USDC collateral</b>. The user's wallet owns a Rain collateral contract; Rain (a Visa principal issuer) underwrites a <b>credit line</b> against it, fronts fiat at the swipe, and settles from collateral. We orchestrate onboarding, funding and reconciliation without ever holding the keys.</p>
+
+  <div class="delta">
+    <span class="delta-key">vs Gnosis</span>
+    Simpler stack: <b>no SIWE</b> (server API key), <b>no EURe swap/bridge</b> (native USDC), <b>no pre-funded buffer / card-pause</b> (credit model), <b>no PSE mTLS</b> (Rain reveal). Tradeoff: <b>USDC ⇒ FX on EUR spend</b>.
+  </div>
+
+  <div class="invariant">
+    <span class="inv-key">Self-custody invariant</span>
+    Keys live on the device. The BFF never holds keys and never moves funds — the user owns the Rain collateral contract; we orchestrate and reconcile.
+  </div>
+
+  <div class="section-label">Actors &amp; ownership</div>
+  <div class="cap">Four parties. Rain is the Visa principal issuer + program (replaces Gnosis Pay + Monavate). Only the user's device signs on-chain.</div>
+  <div class="actors">
+    <div class="actor">
+      <div class="tag">Mobile app</div>
+      <div class="sub">Dynamic wallet · UI</div>
+      <ul>
+        <li>MPC wallet <b>owns the Rain contract</b></li>
+        <li>Signs the on-chain collateral deposit</li>
+        <li>KYC capture · card reveal</li>
+      </ul>
+    </div>
+    <div class="actor">
+      <div class="tag">BFF</div>
+      <div class="sub">orchestrate · ledger</div>
+      <ul>
+        <li>Rain API proxy (<b>Api-Key</b>)</li>
+        <li>Onboarding (3 calls)</li>
+        <li>Webhooks → credit ledger</li>
+        <li>Funding logic · reconcile</li>
+      </ul>
+    </div>
+    <div class="actor">
+      <div class="tag">Backoffice</div>
+      <div class="sub">custody · money</div>
+      <ul>
+        <li>omni-current <b>USDC</b> (Fireblocks)</li>
+        <li>Hop A: withdraw USDC (same chain)</li>
+        <li>No swap / no bridge</li>
+      </ul>
+    </div>
+    <div class="actor">
+      <div class="tag">Rain</div>
+      <div class="sub">issuer · settlement</div>
+      <ul>
+        <li>Visa principal · KYC/AML</li>
+        <li>Deploys/operates collateral contract</li>
+        <li>Credit line · fronts fiat · daily settle</li>
+        <li>Cards · reveal · webhooks</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="section-label">Money path · omnibus → collateral → spend → back</div>
+  <div class="cap">USDC stays USDC the whole way. Fund the user's wallet (hop A), deposit collateral once (hop B); a credit line backs ongoing spend — no per-transaction top-up.</div>
+  <div class="money2">
+    <div class="omnis">
+      <div class="omni-title">Omnibus wallets · Fireblocks · per-user fractional ledger</div>
+      <div class="omni-row">
+        <span class="ochip bo">omni-current<small>USDC · spending source</small></span>
+        <span class="ochip muted">omni-investment<small>strategies · sweep ⇄ current · not card path</small></span>
+        <span class="ochip muted">no EURe treasury<small>no FX / no bridge needed</small></span>
+      </div>
+    </div>
+    <div class="track">
+      <div class="track-dir fund">Fund →</div>
+      <div class="track-steps">
+        <span class="pill bo">omni-current<small>USDC</small></span><i class="hop">hop A →</i>
+        <span class="pill m">user wallet<small>USDC · same chain (e.g. Base)</small></span><i class="hop">hop B →</i>
+        <span class="pill r">Rain collateral<small>contract · user-owned</small></span><i>→</i>
+        <span class="pill r">credit line<small>backs spend</small></span><i>→</i>
+        <span class="pill r">merchant<small>Rain fronts fiat · Visa</small></span>
+      </div>
+    </div>
+    <div class="track">
+      <div class="track-dir revert">Revert ←</div>
+      <div class="track-steps">
+        <span class="pill r">Rain collateral</span><i>→</i>
+        <span class="pill m">withdraw<small>user-owned · terms <span class="q">[?]</span></small></span><i>→</i>
+        <span class="pill m">user wallet<small>USDC</small></span><i>→</i>
+        <span class="pill bo">omni-current<small>credit fractional</small></span>
+      </div>
+    </div>
+    <div class="money-note">
+      Collateral backs a <b>credit line</b>: Rain fronts fiat at the swipe and <b>settles from collateral daily</b> (<span style="font-family:var(--font-mono)">balanceDue</span>). No pre-fund-per-tx and no card-pause. Withdrawal / liquidation terms <span class="q">[?]</span> to confirm with Rain.
+    </div>
+  </div>
+
+  <div class="section-label">How it flows</div>
+  <div class="cap">Four sequences (auth is just a server API key — no SIWE handshake). Tags mark the actor running each step.</div>
+  <div class="flows">
+    <div class="flow">
+      <div class="f-head"><span class="f-num">1</span> Onboarding → card issued</div>
+      <div class="f-desc">Rain runs KYC, deploys the collateral contract, then issues the card.</div>
+      <div class="f-step-list">
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>POST applications/user</b> <span class="fs-exp">— submit KYC data (Rain-managed); identified by userId</span></span></div>
+        <div class="f-step"><span class="fs-tag r">R</span><span class="fs-body"><b>KYC / AML</b> <span class="fs-exp">— Rain verifies the applicant</span></span></div>
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>poll application</b> <span class="fs-exp">— wait until status = approved</span></span></div>
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>POST users/{id}/contracts</b> <span class="fs-exp">— deploy the collateral contract for a chain</span></span></div>
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>POST users/{id}/cards</b> <span class="fs-exp">— issue the virtual Visa</span></span></div>
+        <div class="f-step"><span class="fs-tag r">R</span><span class="fs-body"><b>card issued</b> <span class="fs-exp">— virtual Visa ready</span></span></div>
+      </div>
+    </div>
+
+    <div class="flow">
+      <div class="f-head"><span class="f-num">2</span> Collateralize · post once</div>
+      <div class="f-desc">Move USDC to the user's wallet, then the user deposits it as collateral — no per-tx top-up after this.</div>
+      <div class="f-step-list">
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>decide amount</b> <span class="fs-exp">— funding logic / desired spending power</span></span></div>
+        <div class="f-step"><span class="fs-tag bo">BO</span><span class="fs-body"><b>hop A</b> <span class="fs-exp">— withdraw USDC to the user wallet (same chain, no swap/bridge)</span></span></div>
+        <div class="f-step"><span class="fs-tag m">M</span><span class="fs-body"><b>hop B</b> <span class="fs-exp">— wallet signs the deposit into the Rain collateral contract</span></span></div>
+        <div class="f-step"><span class="fs-tag r">R</span><span class="fs-body"><b>credit updated</b> <span class="fs-exp">— creditLimit / spendingPower reflect the collateral</span></span></div>
+      </div>
+    </div>
+
+    <div class="flow">
+      <div class="f-head"><span class="f-num">3</span> Spend &amp; settle</div>
+      <div class="f-desc">Rain fronts fiat at the swipe and settles from collateral on a cycle; we mirror it in a credit ledger.</div>
+      <div class="f-step-list">
+        <div class="f-step"><span class="fs-tag r">R</span><span class="fs-body"><b>swipe → credit auth</b> <span class="fs-exp">— credit line authorizes; Rain fronts fiat to the merchant</span></span></div>
+        <div class="f-step"><span class="fs-tag r">R</span><span class="fs-body"><b>Visa settles</b> <span class="fs-exp">— payment clears the Visa network</span></span></div>
+        <div class="f-step"><span class="fs-tag r">R</span><span class="fs-body"><b>settle from collateral</b> <span class="fs-exp">— daily; reduces collateral / balanceDue</span></span></div>
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>credit ledger</b> <span class="fs-exp">— record auth → settlement; reconcile balances</span></span></div>
+      </div>
+    </div>
+
+    <div class="flow">
+      <div class="f-head"><span class="f-num">4</span> Card data</div>
+      <div class="f-desc">Reveal PAN/CVV via Rain's mechanism — sensitive data stays off our servers.</div>
+      <div class="f-step-list">
+        <div class="f-step"><span class="fs-tag m">M</span><span class="fs-body"><b>reveal request</b> <span class="fs-exp">— user opens card details</span></span></div>
+        <div class="f-step"><span class="fs-tag r">R</span><span class="fs-body"><b>Rain widget/SDK renders</b> <span class="fs-exp">— PAN/CVV shown; exact mechanism <span class="q">[?]</span> to confirm</span></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <span class="lg"><span class="dot m"></span>Mobile</span>
+    <span class="lg"><span class="dot bff"></span>BFF</span>
+    <span class="lg"><span class="dot bo"></span>Backoffice</span>
+    <span class="lg"><span class="dot r"></span>Rain</span>
+    <span class="lg"><span class="q">[?]</span> partner-gated · confirm with Rain</span>
+  </div>
+</div>
+</body>
+</html>
