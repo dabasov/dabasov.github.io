@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Custodial card on Bincentric — architecture</title>
+<style>
+  :root{
+    --surface-0:#ffffff; --surface-1:#f7f7f8; --surface-2:#eeeef1;
+    --text-primary:#1a1a1d; --text-secondary:#46464c; --text-muted:#80808a;
+    --text-accent:#6c4cff; --border:#e4e4e8; --border-strong:#d2d2d8;
+    --radius:10px;
+    --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --surface-0:#161619; --surface-1:#1e1e23; --surface-2:#27272d;
+      --text-primary:#f2f2f4; --text-secondary:#c5c5cb; --text-muted:#8b8b93;
+      --text-accent:#9d86ff; --border:#33333a; --border-strong:#45454d;
+    }
+  }
+  html,body{margin:0;background:var(--surface-0);}
+  body{padding:28px;}
+  .gp-scheme{font-family:var(--font-sans);color:var(--text-primary);max-width:920px;margin:0 auto;line-height:1.4;}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;}
+  .page-title{font-size:20px;font-weight:700;margin:0 0 4px;}
+  .page-sub{font-size:13px;color:var(--text-muted);margin:0 0 6px;font-family:var(--font-mono);}
+  .page-intro{font-size:13px;color:var(--text-secondary);margin:0 0 12px;max-width:800px;}
+  .gp-scheme b{font-weight:600;color:var(--text-primary);}
+
+  .banner{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px solid #c98a2b;background:var(--surface-1);border-radius:var(--radius);padding:9px 12px;font-size:12.5px;color:var(--text-secondary);margin-bottom:10px;}
+  .banner-key{font-family:var(--font-mono);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#a8701f;border:1px solid #c98a2b;border-radius:999px;padding:2px 8px;}
+  .caution{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px solid var(--border-strong);background:var(--surface-1);border-radius:var(--radius);padding:10px 12px;font-size:13px;color:var(--text-secondary);margin-bottom:18px;}
+  .caution-key{font-family:var(--font-mono);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#b06a1f;border:1px solid #c98a2b;border-radius:999px;padding:2px 8px;}
+
+  .section-label{font-family:var(--font-mono);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);margin:18px 0 4px;}
+  .cap{font-size:12px;color:var(--text-secondary);margin:0 0 9px;max-width:800px;}
+
+  .actors{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;}
+  .actor{border:1px solid var(--border);border-radius:var(--radius);background:var(--surface-1);padding:11px 12px;border-top:3px solid var(--border-strong);}
+  .actor .tag{font-weight:600;font-size:14px;}
+  .actor .sub{font-size:11px;color:var(--text-muted);font-family:var(--font-mono);margin-bottom:7px;}
+  .actor ul{margin:0;padding-left:15px;}
+  .actor li{font-size:12px;color:var(--text-secondary);margin:3px 0;}
+  .actor:nth-child(1){border-top-color:#5b8def;}
+  .actor:nth-child(2){border-top-color:var(--text-accent);}
+  .actor:nth-child(3){border-top-color:#c98a2b;}
+  .actor:nth-child(4){border-top-color:#3fa68a;}
+
+  .money2{display:flex;flex-direction:column;gap:10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface-1);padding:12px;}
+  .omnis{border:1px dashed var(--border-strong);border-radius:8px;padding:8px 10px;}
+  .omni-title{font-size:11px;font-family:var(--font-mono);color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;}
+  .omni-row{display:flex;flex-wrap:wrap;gap:6px;}
+  .ochip{display:inline-flex;flex-direction:column;border:1px solid var(--border);border-left-width:3px;border-radius:7px;background:var(--surface-2);padding:5px 10px;font-size:12px;font-weight:600;}
+  .ochip small{font-weight:400;font-size:10px;color:var(--text-muted);font-family:var(--font-mono);}
+  .ochip.bo{border-left-color:#c98a2b;}
+  .ochip.muted{border-left-color:var(--border-strong);opacity:.7;}
+
+  .track{display:flex;align-items:flex-start;gap:10px;}
+  .track-dir{flex:none;font-size:11px;font-weight:700;font-family:var(--font-mono);padding:4px 8px;border-radius:6px;width:62px;text-align:center;margin-top:2px;}
+  .track-dir.fund{color:#fff;background:var(--text-accent);}
+  .track-dir.revert{color:var(--text-secondary);background:var(--surface-2);border:1px solid var(--border-strong);}
+  .track-steps{display:flex;flex-wrap:wrap;align-items:center;gap:5px;flex:1;}
+  .track-steps i{color:var(--text-muted);font-style:normal;font-size:13px;}
+  .track-steps i.hop{color:var(--text-accent);font-size:11px;font-weight:700;font-family:var(--font-mono);}
+  .money-note{font-size:11.5px;color:var(--text-secondary);border-top:1px solid var(--border);padding-top:8px;}
+  .pill{display:inline-flex;flex-direction:column;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);padding:4px 9px;font-size:12px;color:var(--text-primary);border-left-width:3px;}
+  .pill small{font-size:10px;color:var(--text-muted);font-family:var(--font-mono);}
+  .pill.m{border-left-color:#5b8def;}.pill.bff{border-left-color:var(--text-accent);}.pill.bo{border-left-color:#c98a2b;}.pill.bc{border-left-color:#3fa68a;}
+
+  .flows{display:flex;flex-direction:column;gap:9px;}
+  .flow{border:1px solid var(--border);border-radius:var(--radius);background:var(--surface-1);padding:10px 12px;}
+  .f-head{font-size:13px;font-weight:600;margin-bottom:3px;display:flex;align-items:center;gap:8px;}
+  .f-desc{font-size:11px;color:var(--text-muted);margin:0 0 6px 28px;}
+  .f-num{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:999px;background:var(--text-accent);color:#fff;font-size:12px;font-weight:700;flex:none;}
+  .f-step-list{display:flex;flex-direction:column;}
+  .f-step{display:flex;gap:9px;align-items:baseline;padding:5px 0;border-top:1px dashed var(--border);}
+  .f-step:first-child{border-top:none;}
+  .fs-tag{flex:none;min-width:34px;text-align:center;font-size:9.5px;font-weight:700;font-family:var(--font-mono);border:1px solid var(--border);border-left-width:3px;border-radius:4px;padding:2px 3px;color:var(--text-secondary);}
+  .fs-tag.m{border-left-color:#5b8def;}.fs-tag.bff{border-left-color:var(--text-accent);}.fs-tag.bo{border-left-color:#c98a2b;}.fs-tag.bc{border-left-color:#3fa68a;}
+  .fs-body{flex:1;font-size:12px;}
+  .fs-exp{color:var(--text-secondary);}
+  .q{color:#b06a1f;font-weight:700;}
+
+  .legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;font-size:12px;color:var(--text-secondary);}
+  .lg{display:inline-flex;align-items:center;gap:6px;}
+  .dot{width:10px;height:10px;border-radius:3px;display:inline-block;}
+  .dot.m{background:#5b8def;}.dot.bff{background:var(--text-accent);}.dot.bo{background:#c98a2b;}.dot.bc{background:#3fa68a;}
+
+  @media (max-width:640px){.actors{grid-template-columns:repeat(2,1fr);}.track{flex-direction:column;gap:4px;}}
+</style>
+</head>
+<body>
+<div class="gp-scheme">
+  <h1 class="page-title">Custodial card on Bincentric — architecture</h1>
+  <p class="page-sub">card-provider variant · see ADR 0016 (3-way) &amp; ADR 0017</p>
+  <p class="page-intro">Virtual Visa/Mastercard cards from <b>Bincentric</b>, a custodial crypto-funded card-infrastructure aggregator. We deposit <b>USDT/USDC</b> into a Bincentric platform balance, then issue and top up cards from it. No user wallet, no on-chain per-user object — the simplest fit onto our existing omni/Fireblocks stack.</p>
+
+  <div class="banner">
+    <span class="banner-key">Custodial model</span>
+    Bincentric holds a <b>pooled</b> stablecoin balance and per-card balances. <b>No user wallet, no keys, no SIWE, no self-custody.</b> Auth = a server Bearer API key.
+  </div>
+
+  <div class="caution">
+    <span class="caution-key">Watch-outs</span>
+    <b>Counterparty risk</b> — Bincentric custodies the funds. <b>PCI</b> — PAN/CVV come over the API (no hosted reveal), so we own secure delivery. KYC is per-BIN.
+  </div>
+
+  <div class="section-label">Actors &amp; ownership</div>
+  <div class="cap">Four parties. Bincentric is the custodial issuer/aggregator (holds funds, issues cards across BINs). The mobile app never signs anything — it's a custodial product.</div>
+  <div class="actors">
+    <div class="actor">
+      <div class="tag">Mobile app</div>
+      <div class="sub">UI only</div>
+      <ul>
+        <li><b>No wallet / no signing</b></li>
+        <li>Cards · balances · transactions</li>
+        <li>Secure PAN/CVV reveal · 3DS codes</li>
+      </ul>
+    </div>
+    <div class="actor">
+      <div class="tag">BFF</div>
+      <div class="sub">orchestrate · ledger</div>
+      <ul>
+        <li>Bincentric API proxy (<b>Bearer key</b>)</li>
+        <li>Issue · top-up · freeze · terminate</li>
+        <li>Webhooks (HMAC) → ledger</li>
+        <li>Secure card-data delivery (PCI)</li>
+      </ul>
+    </div>
+    <div class="actor">
+      <div class="tag">Backoffice</div>
+      <div class="sub">custody · money</div>
+      <ul>
+        <li>omni <b>USDT/USDC</b> (Fireblocks)</li>
+        <li>Sweep → Bincentric deposit addr</li>
+        <li>Reconcile · withdraw back</li>
+      </ul>
+    </div>
+    <div class="actor">
+      <div class="tag">Bincentric</div>
+      <div class="sub">custodial issuer</div>
+      <ul>
+        <li>Holds <b>pooled</b> USDT/USDC</li>
+        <li>Issues virtual Visa/MC across BINs</li>
+        <li>Per-card balances · KYC per-BIN</li>
+        <li>Transactions · 3DS · webhooks</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="section-label">Money path · omnibus → platform → card → back</div>
+  <div class="cap">USDT/USDC in, cards out. Sweep our omni to Bincentric's platform balance, then top up each card from it — a pooled custodial account, per-card balances.</div>
+  <div class="money2">
+    <div class="omnis">
+      <div class="omni-title">Omnibus wallets · Fireblocks · per-user fractional ledger</div>
+      <div class="omni-row">
+        <span class="ochip bo">omni-current<small>USDT/USDC · spending source</small></span>
+        <span class="ochip muted">omni-investment<small>strategies · sweep ⇄ current · not card path</small></span>
+        <span class="ochip muted">no self-custody wallet<small>custodial model</small></span>
+      </div>
+    </div>
+    <div class="track">
+      <div class="track-dir fund">Fund →</div>
+      <div class="track-steps">
+        <span class="pill bo">omni-current<small>USDT/USDC</small></span><i>→</i>
+        <span class="pill bo">deposit<small>Tron/ETH/BSC addr</small></span><i>→</i>
+        <span class="pill bc">Bincentric account<small>pooled balance</small></span><i class="hop">cards/topup →</i>
+        <span class="pill bc">card balance<small>per-card</small></span><i>→</i>
+        <span class="pill bc">merchant<small>Visa/MC</small></span>
+      </div>
+    </div>
+    <div class="track">
+      <div class="track-dir revert">Revert ←</div>
+      <div class="track-steps">
+        <span class="pill bc">Bincentric account</span><i>→</i>
+        <span class="pill bc">/account/withdraw<small>USDT/USDC</small></span><i>→</i>
+        <span class="pill bo">external wallet / omni</span>
+      </div>
+    </div>
+    <div class="money-note">
+      <b>Pre-funded debit</b> per card (top up from the pooled balance; <b>auto-top-up</b> by threshold supported). Card denominated USD/EUR. Funds are <b>custodied by Bincentric</b> — withdraw stablecoin back out via the API. Min deposit 3 USDT; wrong-network deposits are lost <span class="q">[?]</span>.
+    </div>
+  </div>
+
+  <div class="section-label">How it flows</div>
+  <div class="cap">Four sequences. Auth is a server Bearer API key — no user handshake. Tags mark the actor running each step.</div>
+  <div class="flows">
+    <div class="flow">
+      <div class="f-head"><span class="f-num">1</span> Onboarding → card issued</div>
+      <div class="f-desc">Fund the platform account, then issue a card mapped to our user.</div>
+      <div class="f-step-list">
+        <div class="f-step"><span class="fs-tag bo">BO</span><span class="fs-body"><b>fund account</b> <span class="fs-exp">— sweep USDT/USDC from omni to the Bincentric deposit address</span></span></div>
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>POST /cards/create</b> <span class="fs-exp">— bin, currency, visa/mc, external_uuid = our userId (+ /create_kyc_required where the BIN needs KYC)</span></span></div>
+        <div class="f-step"><span class="fs-tag bc">BC</span><span class="fs-body"><b>card active</b> <span class="fs-exp">— returns PAN, CVV, expiry, ds_password (3DS)</span></span></div>
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>store mapping</b> <span class="fs-exp">— card id ↔ our user; mirror in ledger</span></span></div>
+      </div>
+    </div>
+
+    <div class="flow">
+      <div class="f-head"><span class="f-num">2</span> Fund a card</div>
+      <div class="f-desc">Top up the card from the pooled balance; debit the user's internal ledger.</div>
+      <div class="f-step-list">
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>ensure account funded</b> <span class="fs-exp">— request an omni→Bincentric sweep if the pooled balance is low</span></span></div>
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>POST /cards/topup</b> <span class="fs-exp">— credit the card, debit our user's ledger (idempotency key)</span></span></div>
+        <div class="f-step"><span class="fs-tag bc">BC</span><span class="fs-body"><b>card balance up</b> <span class="fs-exp">— or auto-top-up fires on a threshold set at issuance</span></span></div>
+      </div>
+    </div>
+
+    <div class="flow">
+      <div class="f-head"><span class="f-num">3</span> Spend, 3DS &amp; reconcile</div>
+      <div class="f-desc">Card spends its own balance; webhooks keep our ledger in sync; 3DS codes surfaced on challenge.</div>
+      <div class="f-step-list">
+        <div class="f-step"><span class="fs-tag bc">BC</span><span class="fs-body"><b>auth → settle</b> <span class="fs-exp">— card spends its balance on Visa/MC (network-enforced limits)</span></span></div>
+        <div class="f-step"><span class="fs-tag bc">BC</span><span class="fs-body"><b>webhook (HMAC whsec_)</b> <span class="fs-exp">— transaction / top-up / issuance events</span></span></div>
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>ledger</b> <span class="fs-exp">— verify signature, record auth → settlement, reconcile</span></span></div>
+        <div class="f-step"><span class="fs-tag m">M</span><span class="fs-body"><b>3DS code</b> <span class="fs-exp">— on challenge, BFF GET /cards/{id}/card_3ds → app shows the code</span></span></div>
+      </div>
+    </div>
+
+    <div class="flow">
+      <div class="f-head"><span class="f-num">4</span> Card data (PCI)</div>
+      <div class="f-desc">PAN/CVV come over the API — retrieved server-side and delivered securely. We own PCI.</div>
+      <div class="f-step-list">
+        <div class="f-step"><span class="fs-tag m">M</span><span class="fs-body"><b>reveal request</b> <span class="fs-exp">— user opens card details</span></span></div>
+        <div class="f-step"><span class="fs-tag bff">BFF</span><span class="fs-body"><b>GET /cards/{id}</b> <span class="fs-exp">— fetch PAN/CVV server-side; never logged</span></span></div>
+        <div class="f-step"><span class="fs-tag m">M</span><span class="fs-body"><b>secure reveal</b> <span class="fs-exp">— delivered over a secure channel; no hosted widget <span class="q">[?]</span> (PCI scope)</span></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <span class="lg"><span class="dot m"></span>Mobile</span>
+    <span class="lg"><span class="dot bff"></span>BFF</span>
+    <span class="lg"><span class="dot bo"></span>Backoffice</span>
+    <span class="lg"><span class="dot bc"></span>Bincentric</span>
+    <span class="lg"><span class="q">[?]</span> confirm with Bincentric</span>
+  </div>
+</div>
+</body>
+</html>
